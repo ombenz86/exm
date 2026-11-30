@@ -15,6 +15,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:8px;fle
 h1{font-size:20px;margin:0}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px}
 input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:14px}
+input[type=checkbox]{width:auto;padding:0;cursor:pointer}
 label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
 button{padding:9px 14px;border:0;border-radius:8px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer;font-size:14px}
 button:hover{background:var(--pri2)}
@@ -65,6 +66,7 @@ td.act button{padding:5px 9px;font-size:12px;margin-right:4px}
   </div>
   <div class="bar">
     <input id="q" placeholder="Cari...">
+    <button class="ghost" id="btnBulk">🔀 Acak Token Terpilih (0)</button>
     <button id="btnAdd">+ Tambah</button>
   </div>
   <div class="card tw"><table id="tbl"></table></div>
@@ -112,6 +114,12 @@ td.act button{padding:5px 9px;font-size:12px;margin-right:4px}
 let exams = [];
 let teachers = [];
 let tab = "ujian", editRow = null;
+let selected = new Set();
+function visibleExams() {
+  const q = $("#q").value.toLowerCase();
+  return exams.filter(o => [o.token, o.mapel, o.kelas, o.link].join(" ").toLowerCase().includes(q));
+}
+function updateBulk() { $("#btnBulk").textContent = "🔀 Acak Token Terpilih (" + selected.size + ")"; }
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
@@ -125,12 +133,14 @@ function render() {
   let h;
   if (tab === "ujian") {
     const rows = exams.filter(o => [o.token, o.mapel, o.kelas, o.link].join(" ").toLowerCase().includes(q));
-    h = "<thead><tr><th>TOKEN</th><th>MAPEL</th><th>KELAS</th><th>LINK FORM</th><th>WAKTU</th><th>AKSI</th></tr></thead><tbody>" +
-      (rows.map(o => `<tr><td>${esc(o.token)}</td><td>${esc(o.mapel)}</td><td>${esc(o.kelas)}</td>
+    const allOn = rows.length > 0 && rows.every(o => selected.has(o.rowIndex));
+    h = `<thead><tr><th><input type="checkbox" id="chkAll" ${allOn ? "checked" : ""}></th>` + "<th>TOKEN</th><th>MAPEL</th><th>KELAS</th><th>LINK FORM</th><th>WAKTU</th><th>AKSI</th></tr></thead><tbody>" +
+      (rows.map(o => `<tr><td><input type="checkbox" data-s="${o.rowIndex}" ${selected.has(o.rowIndex) ? "checked" : ""}></td><td>${esc(o.token)}</td><td>${esc(o.mapel)}</td><td>${esc(o.kelas)}</td>
         <td>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.length > 45 ? o.link.slice(0, 45) + "…" : o.link)}</a>` : ""}</td>
-        <td>${esc(o.waktu)}</td><td class="act"><button data-e="${o.rowIndex}">Edit</button><button class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`).join("")
-        || '<tr><td colspan="6" class="empty">Belum ada data</td></tr>') + "</tbody>";
+        <td>${esc(o.waktu)}</td><td class="act"><button class="ghost" data-r="${o.rowIndex}">Acak Token</button><button data-e="${o.rowIndex}">Edit</button><button class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`).join("")
+        || '<tr><td colspan="7" class="empty">Belum ada data</td></tr>') + "</tbody>";
     $("#count").textContent = rows.length + " ujian";
+    updateBulk();
   } else {
     const rows = teachers.filter(o => (o.nama + " " + o.password + " " + o.tokens).toLowerCase().includes(q));
     h = "<thead><tr><th>NAMA GURU</th><th>PASSWORD</th><th>DAFTAR TOKEN</th><th>AKSI</th></tr></thead><tbody>" +
@@ -147,7 +157,7 @@ function openForm(row) {
   const o = row ? (tab === "ujian" ? exams : teachers).find(x => x.rowIndex === row) : {};
   $("#mTitle").textContent = (row ? "Edit " : "Tambah ") + (tab === "ujian" ? "Ujian" : "Guru");
   $("#mBody").innerHTML = tab === "ujian"
-    ? `<label>Token</label><div class="row"><input id="f0" value="${esc(o.token)}"><button class="gen ghost" id="gen" type="button">Acak</button></div>
+    ? `<label>Token (opsional)</label><div class="row"><input id="f0" value="${esc(o.token)}"><button class="gen ghost" id="gen" type="button">Acak</button></div>
        <label>Mapel</label><input id="f1" value="${esc(o.mapel)}">
        <label>Kelas</label><input id="f2" value="${esc(o.kelas)}" placeholder="mis. X-XI SEMUA Jurusan">
        <label>Link Form</label><input id="f3" value="${esc(o.link)}" placeholder="Tempel link Google Form">
@@ -156,7 +166,7 @@ function openForm(row) {
     : `<label>Nama Guru</label><input id="f0" value="${esc(o.nama)}">
        <label>Password</label><input id="f1" value="${esc(o.password)}">
        <label>Daftar Token</label><input id="f2" value="${esc(o.tokens)}" placeholder="pisahkan dengan koma, mis. 456, 789">
-       <p class="mut">Token tersedia: ${esc(exams.map(x => x.token).join(", ") || "-")}</p>`;
+       <p class="mut">Token tersedia: ${esc(exams.map(x => x.token).filter(Boolean).join(", ") || "-")}</p>`;
   const wc = $("#wchips");
   if (wc) wc.onclick = e => { const m = e.target.dataset.m; if (m) $("#f4").value = m; };
   const g = $("#gen");
@@ -214,7 +224,7 @@ function save() {
   let form, fn;
   if (tab === "ujian") {
     const v = [0, 1, 2, 3, 4].map(i => $("#f" + i).value.trim());
-    if (!v[0] || !v[1] || !v[3]) return toast("Token, Mapel, dan Link Form wajib diisi", true);
+    if (!v[1] || !v[3]) return toast("Mapel dan Link Form wajib diisi", true);
     form = { token: v[0], mapel: v[1], kelas: v[2], link: v[3], waktu: (v[4] || "90") + " Menit" };
     fn = editRow ? "adminEditExam" : "adminAddExam";
   } else {
@@ -230,10 +240,62 @@ function save() {
 
 function del(row) {
   const list = tab === "ujian" ? exams : teachers, o = list.find(x => x.rowIndex === row);
-  if (!confirm("Hapus data ini?\n" + (tab === "ujian" ? o.token + " · " + o.mapel : o.nama))) return;
+  if (!confirm("Hapus data ini?\n" + (tab === "ujian" ? (o.token || "(tanpa token)") + " · " + o.mapel : o.nama))) return;
   run(tab === "ujian" ? "adminDeleteExam" : "adminDeleteTeacher", row);
 }
 
+async function bulkToken() {
+  if (tab !== "ujian") return;
+  if (!HAS_GS) return toast("Buka dari URL ...exec?page=admin agar bisa menyimpan", true);
+  const rows = exams.filter(o => selected.has(o.rowIndex));
+  if (!rows.length) return toast("Centang dulu ujian yang mau diacak tokennya", true);
+  if (!confirm("Acak token " + rows.length + " ujian yang dicentang?\nDaftar token guru tidak diubah.")) return;
+  const used = new Set(exams.map(x => String(x.token)));
+  const newTok = {};
+  rows.forEach(o => {
+    let t; do { t = String(Math.floor(10000 + Math.random() * 90000)); } while (used.has(t));
+    used.add(t); newTok[o.rowIndex] = t;
+  });
+  const call = (fn, arg) => new Promise((res, rej) => {
+    google.script.run
+      .withSuccessHandler(r => (r && r.status === "success") ? res(r) : rej({ message: (r && r.message) || "Gagal" }))
+      .withFailureHandler(rej)[fn](PASS, arg);
+  });
+  const btn = $("#btnBulk"); btn.disabled = true;
+  try {
+    let i = 0;
+    for (const o of rows) {
+      toast("Mengubah ujian " + (++i) + "/" + rows.length + "...");
+      await call("adminEditExam", { token: newTok[o.rowIndex], mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, rowIndex: o.rowIndex });
+    }
+    selected.clear();
+    toast("Token berhasil diganti ✓");
+  } catch (e) { authFail(e); }
+  finally { btn.disabled = false; reload(); }
+}
+
+function rollToken(row) {
+  const o = exams.find(x => x.rowIndex === row); if (!o) return;
+  if (!HAS_GS) return toast("Buka dari URL ...exec?page=admin agar bisa menyimpan", true);
+  if (!confirm("Acak token baru untuk ujian ini?\n" + (o.token || "(tanpa token)") + " · " + o.mapel)) return;
+  const used = new Set(exams.map(x => String(x.token))); let t;
+  do { t = String(Math.floor(10000 + Math.random() * 90000)); } while (used.has(t));
+  $("#mSave").disabled = true;
+  run("adminEditExam", { token: t, mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, rowIndex: o.rowIndex });
+}
+
+$("#tbl").onchange = e => {
+  const t = e.target;
+  if (t.id === "chkAll") {
+    visibleExams().forEach(o => t.checked ? selected.add(o.rowIndex) : selected.delete(o.rowIndex));
+    render();
+  } else if (t.dataset.s) {
+    const r = +t.dataset.s;
+    t.checked ? selected.add(r) : selected.delete(r);
+    render();
+  }
+};
+$("#btnBulk").onclick = bulkToken;
 $("#btnRefresh").onclick = reload;
 $("#btnAdd").onclick = () => openForm(null);
 $("#q").oninput = render;
@@ -242,11 +304,13 @@ $("#mSave").onclick = save;
 $(".tabs").onclick = e => {
   const t = e.target.dataset.t; if (!t) return;
   tab = t; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  $("#btnBulk").style.display = t === "ujian" ? "" : "none";
   $("#q").value = ""; render();
 };
 $("#tbl").onclick = e => {
   if (e.target.dataset.e) openForm(+e.target.dataset.e);
   if (e.target.dataset.d) del(+e.target.dataset.d);
+  if (e.target.dataset.r) rollToken(+e.target.dataset.r);
 };
 $("#btnLogin").onclick = login;
 $("#pw").addEventListener("keydown", e => e.key === "Enter" && login());
