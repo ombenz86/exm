@@ -6,8 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Admin Panel - BNZexm CBT</title>
 <style>
-:root{--bg:#f4f5fa;--card:#fff;--tx:#1f2340;--mut:#6b7090;--pri:#4a5490;--pri2:#3a4377;--bd:#dfe2ef;--err:#c0392b}
-@media(prefers-color-scheme:dark){:root{--bg:#14162a;--card:#1e2140;--tx:#e8eaf8;--mut:#9aa0c8;--bd:#32365e;--pri:#6b77c9;--pri2:#5662b4}}
+:root{--bg:#f4f5fa;--card:#fff;--tx:#1f2340;--mut:#6b7090;--pri:#4a5490;--pri2:#3a4377;--bd:#dfe2ef;--err:#c0392b;--ok:#1e7e46;--warn:#b36b00}
+@media(prefers-color-scheme:dark){:root{--bg:#14162a;--card:#1e2140;--tx:#e8eaf8;--mut:#9aa0c8;--bd:#32365e;--pri:#6b77c9;--pri2:#5662b4;--ok:#34b86a;--warn:#e59a24}}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--tx)}
 .wrap{max-width:1100px;margin:0 auto;padding:16px}
@@ -20,8 +20,11 @@ label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
 button{padding:9px 14px;border:0;border-radius:8px;background:var(--pri);color:#fff;font-weight:600;cursor:pointer;font-size:14px}
 button:hover{background:var(--pri2)}
 button.ghost{background:transparent;color:var(--tx);border:1px solid var(--bd)}
-button.del{background:var(--err)}
-button:disabled{opacity:.6;cursor:wait}
+button.del{background:var(--err);color:#fff}
+button.del:hover{filter:brightness(.9)}
+button.toggle-on{background:#e8f6ee;color:var(--ok);border:1px solid currentColor}
+button.toggle-off{background:#fff3e0;color:var(--warn);border:1px solid currentColor}
+button:disabled{opacity:.5;cursor:not-allowed}
 .tabs{display:flex;gap:6px;margin-bottom:12px}
 .tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
 .tabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
@@ -51,23 +54,24 @@ td.act button{padding:5px 9px;font-size:12px;margin-right:4px}
   <h1>🔐 Admin BNZexm CBT</h1>
   <label>Password Admin</label>
   <input type="password" id="pw" placeholder="Password" autocomplete="current-password">
-  <div style="margin-top:14px"><button id="btnLogin" style="width:100%">Masuk</button></div>
+  <div style="margin-top:14px"><button type="button" id="btnLogin" style="width:100%">Masuk</button></div>
   <div id="loginErr" style="display:none;color:#c0392b;font-size:13px;margin-top:10px"></div>
 </div>
 <div class="wrap" id="appView" style="display:none">
   <header>
     <h1>📚 Admin BNZexm CBT</h1>
-    <div><button class="ghost" id="btnRefresh">⟳ Muat Ulang</button> <button class="ghost" id="btnOut">Keluar</button></div>
+    <div><button type="button" class="ghost" id="btnRefresh">⟳ Muat Ulang</button> <button type="button" class="ghost" id="btnOut">Keluar</button></div>
   </header>
   <div id="err" style="display:none;background:#fff4d6;color:#4a3b00;border:1px solid #e0c867;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px"></div>
   <div class="tabs">
-    <button data-t="ujian" class="on">Ujian (Sheet 1)</button>
-    <button data-t="guru">Guru (Sheet 2)</button>
+    <button type="button" data-t="ujian" class="on">Ujian (Sheet 1)</button>
+    <button type="button" data-t="guru">Guru (Sheet 2)</button>
   </div>
   <div class="bar">
     <input id="q" placeholder="Cari...">
-    <button class="ghost" id="btnBulk">🔀 Acak Token Terpilih (0)</button>
-    <button id="btnAdd">+ Tambah</button>
+    <button type="button" class="ghost" id="btnBulk" disabled>🔀 Acak Token Terpilih (0)</button>
+    <button type="button" class="del" id="btnBulkDel" disabled>🗑️ Hapus Terpilih (0)</button>
+    <button type="button" id="btnAdd">+ Tambah</button>
   </div>
   <div class="card tw"><table id="tbl"></table></div>
   <p class="mut" id="count"></p>
@@ -78,30 +82,74 @@ td.act button{padding:5px 9px;font-size:12px;margin-right:4px}
     <h1 id="mTitle" style="font-size:18px"></h1>
     <div id="mBody"></div>
     <div style="margin-top:16px;display:flex;gap:8px;justify-content:flex-end">
-      <button class="ghost" id="mCancel">Batal</button>
-      <button id="mSave">Simpan</button>
+      <button type="button" class="ghost" id="mCancel">Batal</button>
+      <button type="button" id="mSave">Simpan</button>
     </div>
   </div>
 </div>
 <div id="toast"></div>
 
 <script>
-/* Penghubung ke Apps Script. Ganti API jika URL penerapan berubah. */
 (function () {
   var API = "https://script.google.com/macros/s/AKfycbwAokyOBdnoPizKzFFiBU5xhMh694BjNwQEPEthHng8fTkhvWduOytSF0tF3GsrB4bQ/exec";
-  var MAP = { adminLogin: "login", adminGetExams: "list_exams", adminGetTeachers: "list_teachers",
-    adminAddExam: "add_exam", adminEditExam: "edit_exam", adminDeleteExam: "delete_exam",
-    adminAddTeacher: "add_teacher", adminEditTeacher: "edit_teacher", adminDeleteTeacher: "delete_teacher" };
+  var MAP = {
+    adminLogin: "login",
+    adminGetExams: "list_exams",
+    adminGetTeachers: "list_teachers",
+    adminAddExam: "add_exam",
+    adminEditExam: "edit_exam",
+    adminDeleteExam: "delete_exam",
+    adminToggleExam: "toggle_exam",
+    adminAddTeacher: "add_teacher",
+    adminEditTeacher: "edit_teacher",
+    adminDeleteTeacher: "delete_teacher"
+  };
+
+  function parseJsonSafe(txt) {
+    try {
+      return JSON.parse(txt);
+    } catch (_) {
+      throw new Error("Respons bukan JSON. Cek akses Web App (Anyone) & deploy versi baru.");
+    }
+  }
+
+  function requestApi(action, pass, arg) {
+    var payload = JSON.stringify({ action: action, pass: pass, arg: arg });
+    return fetch(API, {
+      method: "POST",
+      redirect: "follow",
+      body: payload
+    })
+    .then(function (r) { return r.text(); })
+    .then(parseJsonSafe)
+    .catch(function (postErr) {
+      var url = API +
+        "?action=" + encodeURIComponent(action) +
+        "&pass=" + encodeURIComponent(pass || "") +
+        "&arg=" + encodeURIComponent(arg !== undefined ? JSON.stringify(arg) : "");
+      return fetch(url, { method: "GET", redirect: "follow" })
+        .then(function (r) { return r.text(); })
+        .then(parseJsonSafe)
+        .catch(function () {
+          throw postErr;
+        });
+    });
+  }
+
   function chain() {
     var ok = function () {}, fail = function () {};
     var p = new Proxy({}, { get: function (_, k) {
       if (k === "withSuccessHandler") return function (f) { ok = f; return p; };
       if (k === "withFailureHandler") return function (f) { fail = f; return p; };
       return function (pass, arg) {
-        fetch(API, { method: "POST", body: JSON.stringify({ action: MAP[k], pass: pass, arg: arg }) })
-          .then(function (r) { return r.json(); })
-          .then(function (j) { if (j && j.fatal) fail({ message: j.message }); else ok(j && j.data !== undefined ? j.data : j); })
-          .catch(function () { fail({ message: "Gagal terhubung ke script. Cek URL dan akses penerapan (Siapa saja)." }); });
+        requestApi(MAP[k], pass, arg)
+          .then(function (j) {
+            if (j && j.status === "error") fail({ message: j.message || "Gagal" });
+            else ok(j && j.data !== undefined ? j.data : j);
+          })
+          .catch(function (err) {
+            fail({ message: (err && err.message) || "Gagal terhubung ke script." });
+          });
       };
     } });
     return p;
@@ -115,13 +163,25 @@ let exams = [];
 let teachers = [];
 let tab = "ujian", editRow = null;
 let selected = new Set();
-function visibleExams() {
-  const q = $("#q").value.toLowerCase();
-  return exams.filter(o => [o.token, o.mapel, o.kelas, o.link].join(" ").toLowerCase().includes(q));
-}
-function updateBulk() { $("#btnBulk").textContent = "🔀 Acak Token Terpilih (" + selected.size + ")"; }
+
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+function visibleRows() {
+  const q = $("#q").value.toLowerCase();
+  if (tab === "ujian") {
+    return exams.filter(o => [o.token, o.mapel, o.kelas, o.link, o.status].join(" ").toLowerCase().includes(q));
+  }
+  return teachers.filter(o => (o.nama + " " + o.password + " " + o.tokens).toLowerCase().includes(q));
+}
+
+function updateBulk() {
+  const count = selected.size;
+  $("#btnBulk").textContent = "🔀 Acak Token Terpilih (" + count + ")";
+  $("#btnBulk").disabled = count === 0;
+  $("#btnBulkDel").textContent = "🗑️ Hapus Terpilih (" + count + ")";
+  $("#btnBulkDel").disabled = count === 0;
+}
 
 function toast(m, err) {
   const t = $("#toast"); t.textContent = m; t.style.background = err ? "#c0392b" : "#222";
@@ -129,27 +189,34 @@ function toast(m, err) {
 }
 
 function render() {
-  const q = $("#q").value.toLowerCase();
+  const rows = visibleRows();
+  const allOn = rows.length > 0 && rows.every(o => selected.has(o.rowIndex));
   let h;
+
   if (tab === "ujian") {
-    const rows = exams.filter(o => [o.token, o.mapel, o.kelas, o.link].join(" ").toLowerCase().includes(q));
-    const allOn = rows.length > 0 && rows.every(o => selected.has(o.rowIndex));
-    h = `<thead><tr><th><input type="checkbox" id="chkAll" ${allOn ? "checked" : ""}></th>` + "<th>TOKEN</th><th>MAPEL</th><th>KELAS</th><th>LINK FORM</th><th>WAKTU</th><th>AKSI</th></tr></thead><tbody>" +
-      (rows.map(o => `<tr><td><input type="checkbox" data-s="${o.rowIndex}" ${selected.has(o.rowIndex) ? "checked" : ""}></td><td>${esc(o.token)}</td><td>${esc(o.mapel)}</td><td>${esc(o.kelas)}</td>
-        <td>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.length > 45 ? o.link.slice(0, 45) + "…" : o.link)}</a>` : ""}</td>
-        <td>${esc(o.waktu)}</td><td class="act"><button class="ghost" data-r="${o.rowIndex}">Acak Token</button><button data-e="${o.rowIndex}">Edit</button><button class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`).join("")
+    h = `<thead><tr><th><input type="checkbox" id="chkAll" ${allOn ? "checked" : ""}></th>` +
+      "<th>TOKEN</th><th>MAPEL</th><th>KELAS</th><th>LINK FORM</th><th>WAKTU</th><th>AKSI</th></tr></thead><tbody>" +
+      (rows.map(o => {
+        const isAktif = (o.status || "AKTIF").toUpperCase() === "AKTIF";
+        const toggleBtn = isAktif
+          ? `<button type="button" class="toggle-on" data-tg="${o.rowIndex}" title="Klik untuk menonaktifkan">Aktif</button>`
+          : `<button type="button" class="toggle-off" data-tg="${o.rowIndex}" title="Klik untuk mengaktifkan">Nonaktif</button>`;
+        return `<tr><td><input type="checkbox" data-s="${o.rowIndex}" ${selected.has(o.rowIndex) ? "checked" : ""}></td><td>${esc(o.token)}</td><td>${esc(o.mapel)}</td><td>${esc(o.kelas)}</td>
+          <td>${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">${esc(o.link.length > 45 ? o.link.slice(0, 45) + "…" : o.link)}</a>` : ""}</td>
+          <td>${esc(o.waktu)}</td><td class="act">${toggleBtn}<button type="button" class="ghost" data-r="${o.rowIndex}">Acak Token</button><button type="button" data-e="${o.rowIndex}">Edit</button><button type="button" class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`;
+      }).join("")
         || '<tr><td colspan="7" class="empty">Belum ada data</td></tr>') + "</tbody>";
     $("#count").textContent = rows.length + " ujian";
-    updateBulk();
   } else {
-    const rows = teachers.filter(o => (o.nama + " " + o.password + " " + o.tokens).toLowerCase().includes(q));
-    h = "<thead><tr><th>NAMA GURU</th><th>PASSWORD</th><th>DAFTAR TOKEN</th><th>AKSI</th></tr></thead><tbody>" +
-      (rows.map(o => `<tr><td>${esc(o.nama)}</td><td>${esc(o.password)}</td><td>${esc(o.tokens)}</td>
-        <td class="act"><button data-e="${o.rowIndex}">Edit</button><button class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`).join("")
-        || '<tr><td colspan="4" class="empty">Belum ada data</td></tr>') + "</tbody>";
+    h = `<thead><tr><th><input type="checkbox" id="chkAll" ${allOn ? "checked" : ""}></th>` +
+      "<th>NAMA GURU</th><th>PASSWORD</th><th>DAFTAR TOKEN</th><th>AKSI</th></tr></thead><tbody>" +
+      (rows.map(o => `<tr><td><input type="checkbox" data-s="${o.rowIndex}" ${selected.has(o.rowIndex) ? "checked" : ""}></td><td>${esc(o.nama)}</td><td>${esc(o.password)}</td><td>${esc(o.tokens)}</td>
+        <td class="act"><button type="button" data-e="${o.rowIndex}">Edit</button><button type="button" class="del" data-d="${o.rowIndex}">Hapus</button></td></tr>`).join("")
+        || '<tr><td colspan="5" class="empty">Belum ada data</td></tr>') + "</tbody>";
     $("#count").textContent = rows.length + " guru";
   }
   $("#tbl").innerHTML = h;
+  updateBulk();
 }
 
 function openForm(row) {
@@ -187,20 +254,21 @@ function authFail(e) {
   toast(m, true);
 }
 function logout() {
-  PASS = ""; exams = []; teachers = [];
+  PASS = ""; exams = []; teachers = []; selected.clear();
   $("#appView").style.display = "none"; $("#loginView").style.display = "block"; $("#pw").value = "";
 }
 function loginMsg(m) { const e = $("#loginErr"); e.textContent = m; e.style.display = m ? "block" : "none"; }
 function login() {
   const p = $("#pw").value.trim(); if (!p) return loginMsg("Isi password dulu.");
   loginMsg("");
-  if (!HAS_GS) return loginMsg("Halaman ini harus dibuka dari URL ...exec?page=admin (bukan dari file HTML di komputer).");
+  if (!HAS_GS) return loginMsg("Koneksi API belum tersedia.");
   const b = $("#btnLogin"); b.disabled = true;
   google.script.run
     .withSuccessHandler(() => { PASS = p; b.disabled = false; $("#loginView").style.display = "none"; $("#appView").style.display = "block"; reload(); })
     .withFailureHandler(e => {
-      b.disabled = false; const m = (e && e.message) || String(e);
-      loginMsg(/not a function|not defined/i.test(m) ? "Script di server belum versi terbaru. Tempel Kode.gs terbaru, lalu Terapkan > Kelola penerapan > Edit > Versi baru." : m);
+      b.disabled = false;
+      const m = (e && e.message) || String(e);
+      loginMsg(m);
     })
     .adminLogin(p);
 }
@@ -210,7 +278,7 @@ function reload() {
 }
 
 function run(fn, arg, after) {
-  if (!HAS_GS) { toast("Buka dari URL ...exec?page=admin agar bisa menyimpan", true); $("#mSave").disabled = false; return; }
+  if (!HAS_GS) { toast("Koneksi API belum tersedia", true); $("#mSave").disabled = false; return; }
   google.script.run
     .withSuccessHandler(r => {
       if (r && r.status === "success") { toast(r.message + " ✓"); if (after) after(); reload(); }
@@ -225,7 +293,8 @@ function save() {
   if (tab === "ujian") {
     const v = [0, 1, 2, 3, 4].map(i => $("#f" + i).value.trim());
     if (!v[1] || !v[3]) return toast("Mapel dan Link Form wajib diisi", true);
-    form = { token: v[0], mapel: v[1], kelas: v[2], link: v[3], waktu: (v[4] || "90") + " Menit" };
+    const prev = editRow ? exams.find(x => x.rowIndex === editRow) : null;
+    form = { token: v[0], mapel: v[1], kelas: v[2], link: v[3], waktu: (v[4] || "90") + " Menit", status: (prev && prev.status) || "AKTIF" };
     fn = editRow ? "adminEditExam" : "adminAddExam";
   } else {
     const v = [0, 1, 2].map(i => $("#f" + i).value.trim());
@@ -238,15 +307,56 @@ function save() {
   run(fn, form, () => $("#modal").classList.remove("show"));
 }
 
+function toggleExam(row) {
+  const o = exams.find(x => x.rowIndex === row);
+  if (!o) return;
+  run("adminToggleExam", row);
+}
+
 function del(row) {
   const list = tab === "ujian" ? exams : teachers, o = list.find(x => x.rowIndex === row);
   if (!confirm("Hapus data ini?\n" + (tab === "ujian" ? (o.token || "(tanpa token)") + " · " + o.mapel : o.nama))) return;
-  run(tab === "ujian" ? "adminDeleteExam" : "adminDeleteTeacher", row);
+  run(tab === "ujian" ? "adminDeleteExam" : "adminDeleteTeacher", row, () => selected.delete(row));
+}
+
+async function bulkDelete() {
+  if (!HAS_GS) return toast("Koneksi API belum tersedia", true);
+  const list = tab === "ujian" ? exams : teachers;
+  const rows = list.filter(o => selected.has(o.rowIndex));
+  if (!rows.length) return toast("Centang dulu data yang mau dihapus", true);
+
+  const label = tab === "ujian" ? "ujian" : "guru";
+  if (!confirm("Yakin ingin menghapus " + rows.length + " data " + label + " yang dicentang?\nTindakan ini tidak dapat dibatalkan.")) return;
+
+  rows.sort((a, b) => b.rowIndex - a.rowIndex);
+
+  const fn = tab === "ujian" ? "adminDeleteExam" : "adminDeleteTeacher";
+  const call = (arg) => new Promise((res, rej) => {
+    google.script.run
+      .withSuccessHandler(r => (r && r.status === "success") ? res(r) : rej({ message: (r && r.message) || "Gagal menghapus" }))
+      .withFailureHandler(rej)[fn](PASS, arg);
+  });
+
+  const btn = $("#btnBulkDel");
+  btn.disabled = true;
+  try {
+    let i = 0;
+    for (const o of rows) {
+      toast("Menghapus " + (++i) + "/" + rows.length + "...");
+      await call(o.rowIndex);
+    }
+    selected.clear();
+    toast(rows.length + " data berhasil dihapus ✓");
+  } catch (e) {
+    authFail(e);
+  } finally {
+    reload();
+  }
 }
 
 async function bulkToken() {
   if (tab !== "ujian") return;
-  if (!HAS_GS) return toast("Buka dari URL ...exec?page=admin agar bisa menyimpan", true);
+  if (!HAS_GS) return toast("Koneksi API belum tersedia", true);
   const rows = exams.filter(o => selected.has(o.rowIndex));
   if (!rows.length) return toast("Centang dulu ujian yang mau diacak tokennya", true);
   if (!confirm("Acak token " + rows.length + " ujian yang dicentang?\nDaftar token guru tidak diubah.")) return;
@@ -266,28 +376,27 @@ async function bulkToken() {
     let i = 0;
     for (const o of rows) {
       toast("Mengubah ujian " + (++i) + "/" + rows.length + "...");
-      await call("adminEditExam", { token: newTok[o.rowIndex], mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, rowIndex: o.rowIndex });
+      await call("adminEditExam", { token: newTok[o.rowIndex], mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, status: o.status, rowIndex: o.rowIndex });
     }
     selected.clear();
     toast("Token berhasil diganti ✓");
   } catch (e) { authFail(e); }
-  finally { btn.disabled = false; reload(); }
+  finally { reload(); }
 }
 
 function rollToken(row) {
   const o = exams.find(x => x.rowIndex === row); if (!o) return;
-  if (!HAS_GS) return toast("Buka dari URL ...exec?page=admin agar bisa menyimpan", true);
+  if (!HAS_GS) return toast("Koneksi API belum tersedia", true);
   if (!confirm("Acak token baru untuk ujian ini?\n" + (o.token || "(tanpa token)") + " · " + o.mapel)) return;
   const used = new Set(exams.map(x => String(x.token))); let t;
   do { t = String(Math.floor(10000 + Math.random() * 90000)); } while (used.has(t));
-  $("#mSave").disabled = true;
-  run("adminEditExam", { token: t, mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, rowIndex: o.rowIndex });
+  run("adminEditExam", { token: t, mapel: o.mapel, kelas: o.kelas, link: o.link, waktu: o.waktu, status: o.status, rowIndex: o.rowIndex });
 }
 
 $("#tbl").onchange = e => {
   const t = e.target;
   if (t.id === "chkAll") {
-    visibleExams().forEach(o => t.checked ? selected.add(o.rowIndex) : selected.delete(o.rowIndex));
+    visibleRows().forEach(o => t.checked ? selected.add(o.rowIndex) : selected.delete(o.rowIndex));
     render();
   } else if (t.dataset.s) {
     const r = +t.dataset.s;
@@ -295,6 +404,7 @@ $("#tbl").onchange = e => {
     render();
   }
 };
+$("#btnBulkDel").onclick = bulkDelete;
 $("#btnBulk").onclick = bulkToken;
 $("#btnRefresh").onclick = reload;
 $("#btnAdd").onclick = () => openForm(null);
@@ -303,11 +413,15 @@ $("#mCancel").onclick = () => $("#modal").classList.remove("show");
 $("#mSave").onclick = save;
 $(".tabs").onclick = e => {
   const t = e.target.dataset.t; if (!t) return;
-  tab = t; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
+  tab = t;
+  selected.clear();
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === t));
   $("#btnBulk").style.display = t === "ujian" ? "" : "none";
-  $("#q").value = ""; render();
+  $("#q").value = "";
+  render();
 };
 $("#tbl").onclick = e => {
+  if (e.target.dataset.tg) toggleExam(+e.target.dataset.tg);
   if (e.target.dataset.e) openForm(+e.target.dataset.e);
   if (e.target.dataset.d) del(+e.target.dataset.d);
   if (e.target.dataset.r) rollToken(+e.target.dataset.r);
